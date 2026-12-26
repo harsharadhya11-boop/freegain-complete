@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Freegain</string>
+    <string name="title_activity_main">Freegain</string>
+    <string name="package_name">ai.regainapp.focus</string>
+    <string name="custom_url_scheme">ai.regainapp.focus</string>
+    <string name="accessibility_service_description">Freegain detects distracting apps, Instagram Reels, YouTube Shorts, and Snapchat Spotlight on-device to show your focus shield. No personal messages or passwords are ever read.</string>
+    <string name="widget_description">Track your daily focus goal and streak from your home screen.</string>
+</resources>
