@@ -38,6 +38,7 @@ import {
   deleteAiMemory,
   getAiLabTheme,
   getProviderMeta,
+  hydrateSecureApiKeys,
   isMemoryEnabled,
   loadAiConfig,
   loadAiConversations,
@@ -135,6 +136,7 @@ export function AiModeScreen() {
   };
 
   useEffect(() => {
+    void hydrateSecureApiKeys();
     const onUpdated = () => {
       const fresh = loadAiConfig();
       setConfig(fresh);

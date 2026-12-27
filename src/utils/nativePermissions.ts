@@ -115,6 +115,8 @@ export interface RegainPermissionsNative {
   pickAlarmRingtone(): Promise<{ cancelled?: boolean; uri: string; name: string }>;
   clearAlarmRingtone(): Promise<{ uri: string; name: string }>;
   syncShieldQuotes(opts: { quotesByCategory: Record<string, string[]> }): Promise<{ synced: boolean }>;
+  saveSecureApiKeys(opts: { apiKeys: Record<string, string> }): Promise<{ saved: boolean }>;
+  loadSecureApiKeys(): Promise<{ apiKeys: Record<string, string> }>;
 }
 
 const RegainPermissions = registerPlugin<RegainPermissionsNative>('RegainPermissions');
@@ -683,5 +685,31 @@ export async function syncShieldQuotes(
     return Boolean(res?.synced);
   } catch {
     return false;
+  }
+}
+
+export async function saveSecureApiKeys(
+  apiKeys: Record<string, string>,
+): Promise<boolean> {
+  if (!isNativeAndroid()) {
+    return false;
+  }
+  try {
+    const res = await RegainPermissions.saveSecureApiKeys({ apiKeys });
+    return Boolean(res?.saved);
+  } catch {
+    return false;
+  }
+}
+
+export async function loadSecureApiKeys(): Promise<Record<string, string> | null> {
+  if (!isNativeAndroid()) {
+    return null;
+  }
+  try {
+    const res = await RegainPermissions.loadSecureApiKeys();
+    return res?.apiKeys ?? {};
+  } catch {
+    return null;
   }
 }

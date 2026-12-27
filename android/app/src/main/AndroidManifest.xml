@@ -90,10 +90,17 @@
 
         <receiver
             android:name=".RegainAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.harsharadhya.freegain.ACTION_PHASE_ALARM" />
+                <action android:name="com.harsharadhya.freegain.ACTION_STOP_ALARM" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".BootReceiver"
             android:exported="true">
             <intent-filter>
-                <action android:name="ai.regainapp.focus.ACTION_PHASE_ALARM" />
-                <action android:name="ai.regainapp.focus.ACTION_STOP_ALARM" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>

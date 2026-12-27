@@ -33,6 +33,7 @@ import {
   formatVideoTimestamp,
   getCachedProviderModels,
   getProviderMeta,
+  hydrateSecureApiKeys,
   isMemoryEnabled,
   loadAiChat,
   loadAiConfig,
@@ -57,7 +58,13 @@ import {
   type VideoContextInfo,
 } from '../../utils/regainAi';
 import { useRegain } from '../../context/RegainContext';
-import { executeAiToolAction, parseAiToolActions } from '../../utils/aiTools';
+import {
+  describeAiToolAction,
+  executeAiToolAction,
+  isSensitiveAiTool,
+  parseAiToolActions,
+  type AiToolAction,
+} from '../../utils/aiTools';
 
 const QUICK_PROMPTS = [
   'Start 25m focus',
@@ -227,11 +234,57 @@ export function RegainAiPanel({
     }
   };
 
-  // Reload per-lecture chat when switching videos
+  // Reload per-lecture chat when switching videos and hydrate Keystore keys
   useEffect(() => {
+    void hydrateSecureApiKeys().then(() => {
+      setConfig(loadAiConfig());
+    });
     setMessages(loadAiChat(chatKey));
     setErrorMsg(null);
   }, [chatKey]);
+
+  const handleConfirmPendingAction = (msgId: string, actionIdx: number, action: AiToolAction) => {
+    const resultLabel = executeAiToolAction(
+      action,
+      regainCtx,
+      chatKey,
+      conversationTitle ?? video.title,
+    );
+    const updated = messages.map((m) => {
+      if (m.id !== msgId) return m;
+      const remaining = (m.pendingActions ?? []).filter((_, i) => i !== actionIdx);
+      const nextContent = resultLabel
+        ? `${m.content}${m.content ? '\n\n' : ''}✅ Approved: ${resultLabel}`
+        : m.content;
+      return {
+        ...m,
+        content: nextContent,
+        pendingActions: remaining.length > 0 ? remaining : undefined,
+      };
+    });
+    setMessages(updated);
+    saveAiChat(chatKey, updated);
+    if (resultLabel) {
+      onNotify?.(resultLabel, 'success');
+    }
+    window.dispatchEvent(new CustomEvent('regain:ai-updated'));
+  };
+
+  const handleCancelPendingAction = (msgId: string, actionIdx: number, action: AiToolAction) => {
+    const label = describeAiToolAction(action);
+    const updated = messages.map((m) => {
+      if (m.id !== msgId) return m;
+      const remaining = (m.pendingActions ?? []).filter((_, i) => i !== actionIdx);
+      return {
+        ...m,
+        content: `${m.content}${m.content ? '\n\n' : ''}✕ Cancelled: ${label}`,
+        pendingActions: remaining.length > 0 ? remaining : undefined,
+      };
+    });
+    setMessages(updated);
+    saveAiChat(chatKey, updated);
+    onNotify?.(`Cancelled: ${label}`, 'info');
+  };
 
   // Auto-refresh active provider models on mount (catches new Gemini/OpenRouter/NVIDIA arrivals!)
   useEffect(() => {
@@ -380,7 +433,12 @@ export function RegainAiPanel({
       }
       const { cleanReply, actions } = parseAiToolActions(reply);
       const actionLogs: string[] = [];
+      const pendingActions: AiToolAction[] = [];
       for (const act of actions) {
+        if (isSensitiveAiTool(act.tool)) {
+          pendingActions.push(act);
+          continue;
+        }
         const resultLabel = executeAiToolAction(
           act,
           regainCtx,
@@ -402,10 +460,17 @@ export function RegainAiPanel({
       const aiMsg: RegainAiMessage = {
         id: `a-${Date.now()}`,
         role: 'assistant',
-        content: finalContent || (actionLogs.length > 0 ? `⚡ ${actionLogs.join('\n⚡ ')}` : reply),
+        content:
+          finalContent ||
+          (actionLogs.length > 0
+            ? `⚡ ${actionLogs.join('\n⚡ ')}`
+            : pendingActions.length > 0
+              ? 'Please confirm the requested action below.'
+              : reply),
         createdAt: new Date().toISOString(),
         provider: providerLabel,
         tokensUsed,
+        pendingActions: pendingActions.length > 0 ? pendingActions : undefined,
       };
       const finalMessages = [...nextWithUser, aiMsg];
       setMessages(finalMessages);
@@ -1306,6 +1371,57 @@ export function RegainAiPanel({
                 </div>
               )}
               {m.content}
+              {m.role === 'assistant' && m.pendingActions && m.pendingActions.length > 0 && (
+                <div
+                  className="col"
+                  style={{
+                    gap: 6,
+                    marginTop: 8,
+                    paddingTop: 8,
+                    borderTop: '1px solid var(--border)',
+                  }}
+                >
+                  {m.pendingActions.map((act, idx) => (
+                    <div
+                      key={`${m.id}-pa-${idx}`}
+                      className="row-between"
+                      style={{
+                        gap: 8,
+                        padding: '6px 8px',
+                        borderRadius: 10,
+                        background: 'rgba(245, 158, 11, 0.1)',
+                        border: '1px solid rgba(245, 158, 11, 0.35)',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <span
+                        className="text-xs font-bold"
+                        style={{ color: '#FBBF24', fontSize: '0.68rem', flex: 1 }}
+                      >
+                        Approve: {describeAiToolAction(act)}
+                      </span>
+                      <div className="row" style={{ gap: 5, flexShrink: 0 }}>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          style={{ padding: '3px 9px', fontSize: '0.66rem' }}
+                          onClick={() => handleConfirmPendingAction(m.id, idx, act)}
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          style={{ padding: '3px 9px', fontSize: '0.66rem' }}
+                          onClick={() => handleCancelPendingAction(m.id, idx, act)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
               <div
                 className="row-between"
                 style={{ gap: 8, marginTop: 4, alignItems: 'center' }}

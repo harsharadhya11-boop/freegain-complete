@@ -1,4 +1,4 @@
-package ai.regainapp.focus;
+package com.harsharadhya.freegain;
 
 import android.content.Intent;
 import android.graphics.Color;

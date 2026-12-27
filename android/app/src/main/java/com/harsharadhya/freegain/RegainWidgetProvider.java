@@ -1,4 +1,4 @@
-package ai.regainapp.focus;
+package com.harsharadhya.freegain;
 
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;

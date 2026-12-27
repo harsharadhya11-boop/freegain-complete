@@ -1,4 +1,4 @@
-package ai.regainapp.focus;
+package com.harsharadhya.freegain;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
@@ -678,11 +678,18 @@ public class RegainPermissionsPlugin extends Plugin {
                 return false;
             }
             String pkg = ctx.getPackageName();
+            String expectedCls = RegainAccessibilityService.class.getName();
             TextUtils.SimpleStringSplitter splitter = new TextUtils.SimpleStringSplitter(':');
             splitter.setString(enabledServices);
             while (splitter.hasNext()) {
                 String service = splitter.next();
-                if (service != null && (service.startsWith(pkg + "/") || service.contains(pkg))) {
+                if (TextUtils.isEmpty(service)) {
+                    continue;
+                }
+                android.content.ComponentName cn = android.content.ComponentName.unflattenFromString(service);
+                if (cn != null
+                    && pkg.equals(cn.getPackageName())
+                    && expectedCls.equals(cn.getClassName())) {
                     return true;
                 }
             }
@@ -1017,14 +1024,46 @@ public class RegainPermissionsPlugin extends Plugin {
         if (TextUtils.isEmpty(flat)) {
             return false;
         }
-        String target = ctx.getPackageName();
+        String targetPkg = ctx.getPackageName();
+        String targetCls = RegainNotificationBlockerService.class.getName();
         String[] parts = flat.split(":");
         for (String part : parts) {
-            if (part != null && part.contains(target)) {
+            if (TextUtils.isEmpty(part)) {
+                continue;
+            }
+            android.content.ComponentName cn = android.content.ComponentName.unflattenFromString(part);
+            if (cn != null
+                && targetPkg.equals(cn.getPackageName())
+                && targetCls.equals(cn.getClassName())) {
                 return true;
             }
         }
         return false;
+    }
+
+    @PluginMethod
+    public void saveSecureApiKeys(PluginCall call) {
+        Context ctx = getContext().getApplicationContext();
+        JSObject keysObj = call.getObject("apiKeys", new JSObject());
+        boolean saved = SecureApiKeyStore.saveKeysJson(ctx, keysObj.toString());
+        JSObject result = new JSObject();
+        result.put("saved", saved);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void loadSecureApiKeys(PluginCall call) {
+        Context ctx = getContext().getApplicationContext();
+        org.json.JSONObject keys = SecureApiKeyStore.loadKeysJson(ctx);
+        JSObject apiKeys = new JSObject();
+        java.util.Iterator<String> it = keys.keys();
+        while (it.hasNext()) {
+            String k = it.next();
+            apiKeys.put(k, keys.optString(k, ""));
+        }
+        JSObject result = new JSObject();
+        result.put("apiKeys", apiKeys);
+        call.resolve(result);
     }
 
     @PluginMethod

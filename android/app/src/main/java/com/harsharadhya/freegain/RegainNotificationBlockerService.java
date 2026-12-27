@@ -1,4 +1,4 @@
-package ai.regainapp.focus;
+package com.harsharadhya.freegain;
 
 import android.app.Notification;
 import android.os.Bundle;
@@ -92,6 +92,17 @@ public class RegainNotificationBlockerService extends NotificationListenerServic
 
         if (isOtpNotification(notif)) {
             RegainBlockStore.incrementOtpAllowedCount(this);
+            return;
+        }
+
+        // Only silence notifications from apps that are blocked/distracting in RegainBlockStore
+        RegainBlockStore.AppRule rule = RegainBlockStore.findRuleForPackage(this, pkg);
+        boolean isBlockedOrDistracting = rule != null && (
+            rule.blockedNow
+                || rule.blockFeedOnly
+                || "distracted".equalsIgnoreCase(rule.category)
+        );
+        if (!isBlockedOrDistracting) {
             return;
         }
 

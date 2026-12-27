@@ -46,7 +46,7 @@ An open-source Android focus timer, app blocker, YouTube Study Mode, and AI stud
 │   ├── screens/          # Focus, Block, Stats, AI Lab, Settings screens
 │   ├── types/            # Shared TypeScript types
 │   └── utils/            # Native bridges, AI providers, AI tools, study notes, YT search
-├── android/              # Native Android Capacitor project (ai.regainapp.focus)
+├── android/              # Native Android Capacitor project (com.harsharadhya.freegain)
 │   └── app/src/main/java/ai/regainapp/focus/
 │       ├── RegainAccessibilityService.java
 │       ├── RegainAlarmReceiver.java

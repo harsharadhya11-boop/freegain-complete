@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'ai.regainapp.focus',
+  appId: 'com.harsharadhya.freegain',
   appName: 'Freegain',
   webDir: 'dist',
   backgroundColor: '#0B0F14',

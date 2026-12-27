@@ -1,4 +1,4 @@
-package ai.regainapp.focus;
+package com.harsharadhya.freegain;
 
 import android.accessibilityservice.AccessibilityService;
 import android.content.Intent;
@@ -768,13 +768,12 @@ public class RegainAccessibilityService extends AccessibilityService {
     private static final long ADULT_SCAN_THROTTLE_MS = 600L;
     private final java.util.Map<String, Long> lastAdultScanByPkg = new java.util.HashMap<>();
 
-    private static final String[] ADULT_DOMAINS_AND_KEYWORDS = new String[] {
-        "pornhub", "xvideos", "xnxx", "xhamster", "redtube", "youporn",
-        "onlyfans", "chaturbate", "stripchat", "bongacams", "cam4",
-        "rule34", "nhentai", "hentai", "brazzers", "spankbang",
-        "eporner", "tube8", "sex.com", "adultfriendfinder", "xnxx.com",
-        "beeg.com", "txxx", "tnaflix", "porn.com", "xxxvideo",
-        "free porn", "watch porn", "nude video", "xxx sex", "porn video"
+    private static final String[] ADULT_DOMAINS = new String[] {
+        "pornhub.com", "xvideos.com", "xnxx.com", "xhamster.com", "redtube.com",
+        "youporn.com", "onlyfans.com", "chaturbate.com", "stripchat.com",
+        "bongacams.com", "cam4.com", "rule34.xxx", "nhentai.net", "brazzers.com",
+        "spankbang.com", "eporner.com", "tube8.com", "sex.com",
+        "adultfriendfinder.com", "beeg.com", "txxx.com", "tnaflix.com", "porn.com"
     };
 
     private boolean isBrowserPackage(String pkg) {
@@ -806,6 +805,43 @@ public class RegainAccessibilityService extends AccessibilityService {
         return true;
     }
 
+    private boolean matchesAdultHost(String rawUrlOrText) {
+        if (TextUtils.isEmpty(rawUrlOrText)) {
+            return false;
+        }
+        String trimmed = rawUrlOrText.trim().toLowerCase(Locale.US);
+        String candidateHost = trimmed;
+        try {
+            String withScheme = trimmed.contains("://") ? trimmed : ("https://" + trimmed);
+            android.net.Uri uri = android.net.Uri.parse(withScheme);
+            if (uri != null && !TextUtils.isEmpty(uri.getHost())) {
+                candidateHost = uri.getHost().toLowerCase(Locale.US);
+            }
+        } catch (Exception ignored) {
+            // Fall back to trimmed token extraction below
+        }
+        // Strip leading www. / m.
+        if (candidateHost.startsWith("www.")) {
+            candidateHost = candidateHost.substring(4);
+        } else if (candidateHost.startsWith("m.")) {
+            candidateHost = candidateHost.substring(2);
+        }
+        int slashIdx = candidateHost.indexOf('/');
+        if (slashIdx > 0) {
+            candidateHost = candidateHost.substring(0, slashIdx);
+        }
+        int colonIdx = candidateHost.indexOf(':');
+        if (colonIdx > 0) {
+            candidateHost = candidateHost.substring(0, colonIdx);
+        }
+        for (String domain : ADULT_DOMAINS) {
+            if (candidateHost.equals(domain) || candidateHost.endsWith("." + domain)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean isAdultContentVisible() {
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) {
@@ -825,37 +861,20 @@ public class RegainAccessibilityService extends AccessibilityService {
                 visited++;
 
                 String viewId = node.getViewIdResourceName();
-                boolean isUrlOrTitleBar = false;
+                boolean isAddressBar = false;
                 if (!TextUtils.isEmpty(viewId)) {
                     String lowerId = viewId.toLowerCase(Locale.US);
-                    isUrlOrTitleBar = lowerId.contains("url_bar")
+                    isAddressBar = lowerId.contains("url_bar")
                         || lowerId.contains("omnibox")
-                        || lowerId.contains("address")
                         || lowerId.contains("location_bar")
-                        || lowerId.contains("search_box")
-                        || lowerId.contains("title");
+                        || lowerId.contains("address");
                 }
 
-                if (isUrlOrTitleBar || current.depth <= 4) {
+                if (isAddressBar) {
                     CharSequence textSeq = node.getText();
-                    if (textSeq != null && textSeq.length() > 0) {
-                        String lowerText = textSeq.toString().toLowerCase(Locale.US);
-                        for (String marker : ADULT_DOMAINS_AND_KEYWORDS) {
-                            if (lowerText.contains(marker)) {
-                                safeRecycle(node);
-                                return true;
-                            }
-                        }
-                    }
-                    CharSequence descSeq = node.getContentDescription();
-                    if (descSeq != null && descSeq.length() > 0) {
-                        String lowerDesc = descSeq.toString().toLowerCase(Locale.US);
-                        for (String marker : ADULT_DOMAINS_AND_KEYWORDS) {
-                            if (lowerDesc.contains(marker)) {
-                                safeRecycle(node);
-                                return true;
-                            }
-                        }
+                    if (textSeq != null && matchesAdultHost(textSeq.toString())) {
+                        safeRecycle(node);
+                        return true;
                     }
                 }
 

@@ -1,5 +1,10 @@
-import { AI_TOOLS_SYSTEM_PROMPT } from './aiTools';
+import { AI_TOOLS_SYSTEM_PROMPT, type AiToolAction } from './aiTools';
 import { getLocalDateKey } from './dateKey';
+import {
+  isNativeAndroid,
+  loadSecureApiKeys,
+  saveSecureApiKeys,
+} from './nativePermissions';
 
 export type AiProviderId =
   | 'openrouter'
@@ -584,6 +589,7 @@ export interface RegainAiMessage {
   provider?: string;
   tokensUsed?: number;
   senderName?: string;
+  pendingActions?: AiToolAction[];
 }
 
 export interface VideoContextInfo {
@@ -682,6 +688,85 @@ export function resetTokenUsage(): TokenUsageStats {
   return fresh;
 }
 
+let nativeApiKeysCache: Partial<Record<AiProviderId, string>> | null = null;
+let nativeHydratePromise: Promise<Partial<Record<AiProviderId, string>>> | null = null;
+
+function toStringRecord(
+  keys: Partial<Record<AiProviderId, string>>,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(keys)) {
+    if (typeof v === 'string' && v.trim()) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+export function validateCustomBaseUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    throw new Error('Enter a Base URL for your Custom OpenAI-compatible provider.');
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error('Custom Base URL is not a valid URL.');
+  }
+  const protocol = parsed.protocol.toLowerCase();
+  const host = parsed.hostname.toLowerCase();
+  const isLocal = host === 'localhost' || host === '127.0.0.1';
+  if (protocol === 'https:') {
+    return trimmed;
+  }
+  if (protocol === 'http:' && isLocal) {
+    return trimmed;
+  }
+  throw new Error(
+    'Custom Base URL must use https:// (http:// is only allowed for localhost or 127.0.0.1).',
+  );
+}
+
+export async function hydrateSecureApiKeys(): Promise<Partial<Record<AiProviderId, string>>> {
+  if (!isNativeAndroid()) {
+    return loadAiConfig().apiKeys;
+  }
+  if (nativeApiKeysCache !== null) {
+    return nativeApiKeysCache;
+  }
+  if (!nativeHydratePromise) {
+    nativeHydratePromise = (async () => {
+      const stored = (await loadSecureApiKeys()) ?? {};
+      let merged: Partial<Record<AiProviderId, string>> = { ...stored };
+
+      // One-time migration: move any legacy plaintext keys out of localStorage into Keystore
+      try {
+        const raw = localStorage.getItem(AI_CONFIG_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as Partial<RegainAiConfig>;
+          const legacyKeys = parsed.apiKeys ?? {};
+          if (Object.keys(legacyKeys).length > 0) {
+            merged = { ...legacyKeys, ...merged };
+            await saveSecureApiKeys(toStringRecord(merged));
+            localStorage.setItem(
+              AI_CONFIG_KEY,
+              JSON.stringify({ ...parsed, apiKeys: {} }),
+            );
+          }
+        }
+      } catch {
+        // Ignore storage errors
+      }
+
+      nativeApiKeysCache = merged;
+      window.dispatchEvent(new CustomEvent('regain:ai-updated'));
+      return merged;
+    })();
+  }
+  return nativeHydratePromise;
+}
+
 export function loadAiConfig(): RegainAiConfig {
   try {
     const raw = localStorage.getItem(AI_CONFIG_KEY);
@@ -699,9 +784,12 @@ export function loadAiConfig(): RegainAiConfig {
       ) {
         models.openrouter = 'openrouter/free';
       }
+      const apiKeys = isNativeAndroid()
+        ? (nativeApiKeysCache ?? parsed.apiKeys ?? {})
+        : (parsed.apiKeys ?? {});
       return {
         provider: parsed.provider ?? 'openrouter',
-        apiKeys: parsed.apiKeys ?? {},
+        apiKeys,
         models,
         autoMode: parsed.autoMode ?? true,
         autoFallback: parsed.autoFallback ?? true,
@@ -714,7 +802,7 @@ export function loadAiConfig(): RegainAiConfig {
   }
   return {
     provider: 'openrouter',
-    apiKeys: {},
+    apiKeys: isNativeAndroid() ? (nativeApiKeysCache ?? {}) : {},
     models: {},
     autoMode: true,
     autoFallback: true,
@@ -725,6 +813,16 @@ export function loadAiConfig(): RegainAiConfig {
 
 export function saveAiConfig(config: RegainAiConfig): void {
   try {
+    if (isNativeAndroid()) {
+      nativeApiKeysCache = { ...config.apiKeys };
+      void saveSecureApiKeys(toStringRecord(config.apiKeys));
+      // Do NOT persist plaintext BYOK API keys in localStorage on Android
+      localStorage.setItem(
+        AI_CONFIG_KEY,
+        JSON.stringify({ ...config, apiKeys: {} }),
+      );
+      return;
+    }
     localStorage.setItem(AI_CONFIG_KEY, JSON.stringify(config));
   } catch {
     // Ignore storage errors
@@ -1242,9 +1340,9 @@ export async function fetchProviderModels(
     }
 
     if (providerId === 'gemini' && apiKey) {
-      const res = await fetch(
-        `${meta.modelsUrl}?key=${encodeURIComponent(apiKey)}&pageSize=100`,
-      );
+      const res = await fetch(`${meta.modelsUrl}?pageSize=100`, {
+        headers: { 'x-goog-api-key': apiKey },
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as {
         models?: Array<{
@@ -1278,9 +1376,10 @@ export async function fetchProviderModels(
 
     const openaiModelsUrl =
       providerId === 'custom'
-        ? config.customBaseUrl
-            .trim()
-            .replace(/\/chat\/completions\/?$/i, '/models')
+        ? validateCustomBaseUrl(config.customBaseUrl).replace(
+            /\/chat\/completions\/?$/i,
+            '/models',
+          )
         : meta.modelsUrl;
 
     if (
@@ -1615,7 +1714,7 @@ async function askSingleProvider(params: {
   }
 
   if (config.provider === 'gemini') {
-    const endpoint = `${meta.baseUrl}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const endpoint = `${meta.baseUrl}/${encodeURIComponent(model)}:generateContent`;
     const contents = alternatingMessages.map((m) => ({
       role: m.role === 'assistant' ? 'model' : 'user',
       parts: [{ text: m.content }],
@@ -1623,7 +1722,10 @@ async function askSingleProvider(params: {
     // Omit temperature for Gemini 3.8+/4 compatibility across all current endpoints
     const res = await fetchWithTimeout(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemPrompt }] },
         contents,
@@ -1699,10 +1801,9 @@ async function askSingleProvider(params: {
 
   // OpenRouter, NVIDIA NIM, Groq, OpenAI, DeepSeek, Mistral, and Custom OpenAI-compatible
   const endpoint =
-    config.provider === 'custom' ? config.customBaseUrl.trim() : meta.baseUrl;
-  if (!endpoint) {
-    throw new Error('Enter a Base URL for your Custom OpenAI-compatible provider.');
-  }
+    config.provider === 'custom'
+      ? validateCustomBaseUrl(config.customBaseUrl)
+      : meta.baseUrl;
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',

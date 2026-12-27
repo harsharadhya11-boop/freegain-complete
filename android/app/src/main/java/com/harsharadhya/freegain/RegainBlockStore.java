@@ -1,4 +1,4 @@
-package ai.regainapp.focus;
+package com.harsharadhya.freegain;
 
 import android.app.usage.UsageEvents;
 import android.app.usage.UsageStats;
@@ -44,7 +44,7 @@ public final class RegainBlockStore {
 
     private static final Object LOCK = new Object();
 
-    public static final String OWN_PACKAGE = "ai.regainapp.focus";
+    public static final String OWN_PACKAGE = "com.harsharadhya.freegain";
     public static final String TIKTOK_ALT_PACKAGE = "com.ss.android.ugc.trill";
 
     private static final Set<String> IGNORED_PACKAGES;

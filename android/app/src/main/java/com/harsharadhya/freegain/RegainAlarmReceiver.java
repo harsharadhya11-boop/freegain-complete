@@ -1,4 +1,4 @@
-package ai.regainapp.focus;
+package com.harsharadhya.freegain;
 
 import android.app.AlarmManager;
 import android.app.NotificationChannel;
@@ -21,8 +21,8 @@ import androidx.core.content.ContextCompat;
  * persists scheduled alarms for BOOT_COMPLETED rescheduling, and checks POST_NOTIFICATIONS.
  */
 public class RegainAlarmReceiver extends BroadcastReceiver {
-    public static final String ACTION_PHASE_ALARM = "ai.regainapp.focus.ACTION_PHASE_ALARM";
-    public static final String ACTION_STOP_ALARM = "ai.regainapp.focus.ACTION_STOP_ALARM";
+    public static final String ACTION_PHASE_ALARM = "com.harsharadhya.freegain.ACTION_PHASE_ALARM";
+    public static final String ACTION_STOP_ALARM = "com.harsharadhya.freegain.ACTION_STOP_ALARM";
     public static final String CHANNEL_ID = "regain_phase_alarm_v1";
     public static final int NOTIFICATION_ID = 4201;
     private static final int ALARM_REQUEST_CODE = 4202;
@@ -40,13 +40,12 @@ public class RegainAlarmReceiver extends BroadcastReceiver {
         String action = intent.getAction();
         Context appCtx = context.getApplicationContext();
 
-        if (Intent.ACTION_BOOT_COMPLETED.equals(action)) {
-            reschedulePersistedAlarm(appCtx);
+        if (ACTION_STOP_ALARM.equals(action)) {
+            stopAlarmSound(appCtx);
             return;
         }
 
-        if (ACTION_STOP_ALARM.equals(action)) {
-            stopAlarmSound(appCtx);
+        if (!ACTION_PHASE_ALARM.equals(action)) {
             return;
         }
 
@@ -82,7 +81,7 @@ public class RegainAlarmReceiver extends BroadcastReceiver {
 
         cancelAlarm(appCtx);
 
-        // Persist alarm metadata so BOOT_COMPLETED can reschedule after reboot
+        // Persist alarm metadata so BootReceiver can reschedule after reboot
         persistAlarm(appCtx, triggerAtMs, title, body, phase, isBreak);
 
         Intent intent = new Intent(appCtx, RegainAlarmReceiver.class);
@@ -185,7 +184,7 @@ public class RegainAlarmReceiver extends BroadcastReceiver {
         prefs.edit().remove(KEY_TRIGGER_MS).apply();
     }
 
-    private static void reschedulePersistedAlarm(Context ctx) {
+    static void reschedulePersistedAlarm(Context ctx) {
         SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         long triggerAtMs = prefs.getLong(KEY_TRIGGER_MS, 0L);
         if (triggerAtMs <= System.currentTimeMillis() + 500L) {

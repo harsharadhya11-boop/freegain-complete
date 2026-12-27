@@ -6,4 +6,4 @@
     android:canRetrieveWindowContent="true"
     android:description="@string/accessibility_service_description"
     android:notificationTimeout="250"
-    android:settingsActivity="ai.regainapp.focus.MainActivity" />
+    android:settingsActivity="com.harsharadhya.freegain.MainActivity" />

@@ -1,4 +1,4 @@
-package ai.regainapp.focus;
+package com.harsharadhya.freegain;
 
 import android.app.Notification;
 import android.app.NotificationManager;
@@ -27,8 +27,8 @@ import androidx.core.content.ContextCompat;
  * so Android 14-16 does not kill playback when the device is locked or app is closed.
  */
 public class RegainAlarmService extends Service {
-    public static final String ACTION_START = "ai.regainapp.focus.ALARM_SERVICE_START";
-    public static final String ACTION_STOP = "ai.regainapp.focus.ALARM_SERVICE_STOP";
+    public static final String ACTION_START = "com.harsharadhya.freegain.ALARM_SERVICE_START";
+    public static final String ACTION_STOP = "com.harsharadhya.freegain.ALARM_SERVICE_STOP";
     private static final long AUTO_STOP_MS = 30_000L;
 
     private Ringtone activeRingtone;

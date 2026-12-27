@@ -18,6 +18,34 @@ export interface AiToolAction {
   [key: string]: unknown;
 }
 
+export const SENSITIVE_AI_TOOLS = new Set<string>([
+  'unblock_app',
+  'toggle_adult_filter',
+  'toggle_notification_shield',
+  'reset_focus',
+]);
+
+export function isSensitiveAiTool(tool: string): boolean {
+  return SENSITIVE_AI_TOOLS.has(tool);
+}
+
+export function describeAiToolAction(action: AiToolAction): string {
+  switch (action.tool) {
+    case 'unblock_app': {
+      const target = String(action.name ?? 'app').trim() || 'app';
+      return target.toLowerCase() === 'all' ? 'Unblock ALL apps' : `Unblock ${target}`;
+    }
+    case 'toggle_adult_filter':
+      return `Turn Always-On Adult Filter ${action.enabled ? 'ON' : 'OFF'}`;
+    case 'toggle_notification_shield':
+      return `Turn Notification Shield ${action.enabled ? 'ON' : 'OFF'}`;
+    case 'reset_focus':
+      return 'Reset Focus Timer';
+    default:
+      return action.tool.replace(/_/g, ' ');
+  }
+}
+
 export const AI_TOOLS_SYSTEM_PROMPT = [
   '',
   '--- Freegain App Control Tools ---',
